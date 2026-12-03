@@ -1,0 +1,35 @@
+name: autopost
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: autopost
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pillow requests
+      - name: Generate images for approved posts
+        run: python make_post.py
+      - name: Commit images (so they get a public URL)
+        run: |
+          git config user.name "autopost-bot"
+          git config user.email "autopost-bot@users.noreply.github.com"
+          git add images
+          git diff --cached --quiet || (git commit -m "images" && git pull --rebase && git push)
+      - name: Publish due posts
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+        run: python publish.py
+      - name: Save state
+        run: |
+          git add posted.json || true
+          git diff --cached --quiet || (git commit -m "state" && git pull --rebase && git push)
